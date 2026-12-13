@@ -1,7 +1,7 @@
 /**
  * @name BetterSplitLargeMessages
  * @author Pharaoh2k
- * @version 1.0.8
+ * @version 1.0.9
  * @description Splits large messages to smaller ones (~2000/4000 chars). No Nitro spoofing. Honors server limits & slowmode, optional chunk cap, hides upsell banners/modals.
  * @authorId 874825550408089610
  * @website https://pharaoh2k.github.io/BetterDiscordStuff/
@@ -341,6 +341,8 @@ module.exports = class BetterSplitLargeMessages {
         this._lengthPickerUnpatches = null;
         this.upsellExportKey = null;
         this.charCountExportKey = null;
+        this.messageValidator = null;
+        this.premiumChecker = null;
         this._typeContainer = null;
         this.originalUploadLongMessages = {};
         this.originalLengthConstants = {};
@@ -354,6 +356,7 @@ module.exports = class BetterSplitLargeMessages {
         this._patchModalActions();
         this._updateMaxLength();
         this._bypassLengthValidation();
+        this._patchMessageValidator();
         this._patchCharacterCounterMax();
         this._patchInlineUpsellComponent();
         this._patchSendMessage();
@@ -529,11 +532,33 @@ module.exports = class BetterSplitLargeMessages {
         ]);
         this.UserStore = Webpack.getStore("UserStore");
         this.ChannelStore = Webpack.getStore("ChannelStore");
+        this.premiumChecker = Webpack.getModule(m => typeof m?.canUseIncreasedMessageLength === "function", { searchExports: true });
+        this._initMessageValidator();
         this._initPermissionsBits();
         this._initLengthConstants();
         this._initChatInputTypes();
         this._initUpsellModule();
         this._initCharCountModule();
+    }
+    // Discord checks every message with this before sending it, and since December 2026 hardcodes the 4000/2000 limit
+    // inside it, so raising the limit anywhere else no longer helps. It is found by what it does, with three independent
+    // sets of markers, so a rename of one of them does not break the lookup.
+    _initMessageValidator() {
+        const markerSets = [
+            ["userCanUsePremiumMessageLength"],
+            ["canUseIncreasedMessageLength", "openWarningPopout"],
+            ["canUseIncreasedMessageLength", "respectCooldown", "restrictMentions"]
+        ];
+        for (const markers of markerSets) {
+            const exports = Webpack.getModule(Webpack.Filters.bySource(...markers), { raw: true })?.exports;
+            if (!exports || typeof exports !== "object") continue;
+            const keys = Object.keys(exports).filter(key => typeof exports[key] === "function");
+            const key = keys.find(k => markers.some(marker => String(exports[k]).includes(marker))) ?? (keys.length === 1 ? keys[0] : null);
+            if (key) {
+                this.messageValidator = { module: exports, key };
+                return;
+            }
+        }
     }
     _initPermissionsBits() {
         const findBitsContainer = (m) => {
@@ -657,12 +682,46 @@ module.exports = class BetterSplitLargeMessages {
             Logger.error("Required module missing: MessageActions");
             return false;
         }
+        if (!this.messageValidator) {
+            Logger.error("Message validator not found: Discord will refuse long messages before they can be split");
+            return false;
+        }
         return true;
     }
     _getServerLimit() {
         const user = this.UserStore?.getCurrentUser();
+        // Discord's own check decides, since not every premium type gets longer messages
+        if (user && this.premiumChecker) return this.premiumChecker.canUseIncreasedMessageLength(user) ? 4000 : 2000;
         const hasNitro = !!(user?.premiumType && user.premiumType !== 0);
         return hasNitro ? 4000 : 2000;
+    }
+    // Only inputs that send a chat message are let past the length check, since their messages go through sendMessage,
+    // where they get split. Edits, forum posts and thread creation do not clear the input on submit and are left to
+    // Discord, so a change there falls back to Discord's normal refusal instead of a failed send.
+    _sendsChatMessages(type) {
+        if (type == null) return true;
+        if (type === this._typeContainer?.NORMAL || type === this._typeContainer?.SIDEBAR) return true;
+        return type.submit?.clearOnSubmit === true;
+    }
+    _patchMessageValidator() {
+        if (!this.messageValidator) return;
+        const { module, key } = this.messageValidator;
+        Patcher.instead(module, key, async (thisObj, args, original) => {
+            const options = args[0];
+            const content = options?.content;
+            if (typeof content !== "string" || !this._sendsChatMessages(options.type)) return original.apply(thisObj, args);
+            this._updateMaxLength();
+            if (content.length <= this.effectiveLimit || !this._canSplitInChannel(options.channel?.id)) return original.apply(thisObj, args);
+            // Check each piece as it will be sent: every piece fits Discord's limit however Discord works it out, and its
+            // other checks (mentions, links, cooldown) still see all of the text
+            let result;
+            for (const chunk of this._splitIntoChunks(content, this.effectiveLimit)) {
+                result = await original.call(thisObj, { ...options, content: chunk }, ...args.slice(1));
+                if (result === false || result?.valid === false) return result;
+            }
+            return result;
+        });
+        Logger.info("Message validator patched");
     }
     _patchCharacterCounterMax() {
         if (!this.charCountModule || !this.charCountExportKey) return;

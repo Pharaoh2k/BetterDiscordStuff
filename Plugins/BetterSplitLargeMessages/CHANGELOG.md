@@ -1,5 +1,9 @@
 # [BetterSplitLargeMessages](https://pharaoh2k.github.io/BetterDiscordStuff/?plugin=BetterSplitLargeMessages "BetterSplitLargeMessages") Changelog
 
+### 1.0.9
+- Fixed long messages being refused with "Your message is too long" after a Discord update instead of being split
+- Long messages are now checked piece by piece, so changes to how Discord sets the length limit no longer stop splitting
+
 ### 1.0.8
 - Added a link to star the repository on GitHub at the bottom of the changelog popup
 
