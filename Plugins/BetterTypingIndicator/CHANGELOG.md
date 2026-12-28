@@ -1,5 +1,9 @@
 # [BetterTypingIndicator](https://pharaoh2k.github.io/BetterDiscordStuff/?plugin=BetterTypingIndicator "BetterTypingIndicator") Changelog
 
+### 2.9.13
+- The DM icon now shows the avatar of whoever is typing, and their name when you hover over it
+- The DM icon's typing indicator is no longer hidden behind the unread badge
+
 ### 2.9.12
 - Added a link to star the repository on GitHub at the bottom of the changelog popup
 

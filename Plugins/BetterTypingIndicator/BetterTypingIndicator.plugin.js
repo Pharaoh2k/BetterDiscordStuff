@@ -1,6 +1,6 @@
 /**
  * @name BetterTypingIndicator
- * @version 2.9.12
+ * @version 2.9.13
  * @website https://pharaoh2k.github.io/BetterDiscordStuff/
  * @source https://github.com/Pharaoh2k/BetterDiscordStuff/blob/main/Plugins/BetterTypingIndicator/BetterTypingIndicator.plugin.js
  * @updateUrl https://raw.githubusercontent.com/Pharaoh2k/BetterDiscordStuff/main/Plugins/BetterTypingIndicator/BetterTypingIndicator.plugin.js
@@ -519,6 +519,12 @@ const STYLES = `
 .bti-svg { opacity: 1; }
 .typing-indicator-container { display: flex; align-items: center; justify-content: center; margin-left: 4px; position: relative !important; z-index: 100 !important; }
 .guild-typing-container, .folder-typing-container, .home-typing-container { position: absolute !important; bottom: 1px !important; right: 2px !important; z-index: 9999999 !important; pointer-events: none !important; display: flex !important; align-items: center !important; justify-content: center !important; background: var(--indicator-background, #18191c) !important; border-radius: 10px !important; padding: 1px 1px !important; transform: scale(0.9) !important; min-width: 32px !important; min-height: 7px !important; width: auto !important; }
+.home-typing-container { bottom: auto !important; right: auto !important; top: 1px !important; left: 0 !important; margin-left: 0; transform-origin: top left; }
+.bti-home-avatars { display: flex; align-items: center; }
+.bti-home-avatars > img + img { margin-left: -6px; }
+.bti-home-avatars + .bti-dots { transform: none; zoom: 0.6; margin-left: 3px; }
+.bti-home-avatars + .bti-dots .bti-svg { display: block; overflow: visible; }
+.bti-home-avatars + .bti-dots .bti-dot { transform-box: fill-box; transform-origin: center; }
 @keyframes typingBounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 @keyframes typingPulse { 0%, 100% { transform: scale(1); opacity: 0.3; } 50% { transform: scale(1.2); opacity: 1; } }
 @keyframes typingWave { 0%, 100% { transform: translateY(0); } 25% { transform: translateY(-3px); } 75% { transform: translateY(3px); } }
@@ -543,6 +549,8 @@ body[data-bti-hidden="true"] .bti-dot, body[data-bti-hidden="true"] [data-animat
 .bti-custom-tooltip * { color: var(--text-default); font-family: var(--font-display); font-weight: 500; font-size: 15px; box-shadow: 0 2px 10px rgba(0,0,0,0.2); pointer-events: none; user-select: none !important; }
 .bti-custom-tooltip::after { content: ''; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); border-width: 5px; border-style: solid; border-color: var(--tooltip-background, #2f3136) transparent transparent transparent; }
 .bti-custom-tooltip.visible { opacity: 1; }
+.bti-custom-tooltip.bti-tooltip-beside { transform: none; margin: 0; }
+.bti-custom-tooltip.bti-tooltip-beside::after { display: none; }
 .typing-avatar-container { transition: transform 0.2s ease; }
 .typing-avatar-container:hover { transform: scale(1.1); z-index: 1; }
 .typing-avatar-container + .typing-avatar-container { margin-left: -4px; }
@@ -563,24 +571,19 @@ class ErrorBoundary extends React.Component {
         return this.state.hasError ? null : this.props.children;
     }
 }
-const Tooltip = ({ id, children, position, backgroundColor }) => {
+const Tooltip = ({ id, children, position, backgroundColor, beside }) => {
     const tooltipRef = React.useRef(null);
     React.useEffect(() => {
         const el = tooltipRef.current;
         return () => { el?.remove(); };
     }, []);
-    React.useEffect(() => {
-        if (tooltipRef.current && position) {
-            tooltipRef.current.style.top = `${position.top}px`;
-            tooltipRef.current.style.left = `${position.left}px`;
-        }
-    }, [position]);
     return ReactDOM.createPortal(
         React.createElement('div', {
-            className: 'bti-custom-tooltip visible',
+            className: `bti-custom-tooltip visible${beside ? ' bti-tooltip-beside' : ''}`,
             ref: tooltipRef,
             'data-bti-tooltip': id,
-            style: { '--tooltip-background': backgroundColor || 'var(--tooltip-background, #2f3136)' }
+            // positioned while rendering: setting it in an effect let a frame through with the tooltip in the window's corner
+            style: { top: position.top, left: position.left, '--tooltip-background': backgroundColor || 'var(--tooltip-background, #2f3136)' }
         }, children),
         document.body
     );
@@ -695,6 +698,15 @@ const BetterTypingIndicatorComponent = React.memo((props) => {
                 }, Object.values(users).map(user => createAvatarElement(user)))
             );
         }
+        if (settings.showAvatarsInIndicator && type === TYPES.HOME) {
+            // the icon is 40px wide, so only two avatars fit next to the dots; the tooltip lists everyone
+            const size = userCount > 1 ? 14 : 18;
+            const style = { ...getAvatarStyle(size, settings.avatarStyle, settings.indicatorBackground), border: undefined };
+            containerContent.push(
+                React.createElement('div', { key: 'avatars', className: 'bti-home-avatars' },
+                    Object.values(users).slice(0, 2).map(user => createAvatarImg(user, 32, style, { key: user.id })))
+            );
+        }
         containerContent.push(
             React.createElement('div', {
                 key: 'dots',
@@ -728,7 +740,7 @@ const BetterTypingIndicatorComponent = React.memo((props) => {
         return React.createElement('div', {
             style: { display: 'flex', alignItems: 'center', padding: '2px' }
         }, containerContent);
-    }, [type, users, settings.showCount, settings.showAvatarsInIndicator, settings.indicatorBackground,
+    }, [type, users, settings.showCount, settings.showAvatarsInIndicator, settings.avatarStyle, settings.indicatorBackground,
         settings.dotColor, settings.animationStyle, settings.animationSpeed, userCount, createAvatarElement]);
     const handleMouseEnter = React.useCallback(() => {
         if (hideTimeout.current) {
@@ -760,6 +772,26 @@ const BetterTypingIndicatorComponent = React.memo((props) => {
             }
         };
     }, []);
+    // the home indicator lets the mouse through to the icon, so hovering is tracked on the icon itself
+    React.useEffect(() => {
+        if (type !== TYPES.HOME || settings.tooltipStyle === 'none') return;
+        const icon = indicatorRef.current?.closest('[data-list-item-id]');
+        if (!icon) return;
+        const show = () => {
+            const rect = icon.getBoundingClientRect();
+            // just under Discord's own "Direct Messages" tooltip
+            setTooltipPosition({ top: rect.bottom + 4, left: rect.right + 12 });
+            setIsHovered(true);
+        };
+        const hide = () => setIsHovered(false);
+        icon.addEventListener('mouseenter', show);
+        icon.addEventListener('mouseleave', hide);
+        if (icon.matches(':hover')) show();
+        return () => {
+            icon.removeEventListener('mouseenter', show);
+            icon.removeEventListener('mouseleave', hide);
+        };
+    }, [type, settings.tooltipStyle]);
     const containerStyle = React.useMemo(() => ({
         backgroundColor: 'transparent',
         color: settings.dotColor,
@@ -779,11 +811,12 @@ const BetterTypingIndicatorComponent = React.memo((props) => {
         onMouseLeave: (type === TYPES.CHANNEL && settings.tooltipStyle !== 'none') ? handleMouseLeave : null,
         ref: indicatorRef
     }, indicatorElement,
-        (type === TYPES.CHANNEL) && isHovered && tooltipPosition && settings.tooltipStyle !== 'none' ?
+        (type === TYPES.CHANNEL || type === TYPES.HOME) && isHovered && tooltipPosition && settings.tooltipStyle !== 'none' ?
             React.createElement(Tooltip, {
                 id: tooltipId,
                 position: tooltipPosition,
-                backgroundColor: settings.indicatorBackground
+                backgroundColor: settings.indicatorBackground,
+                beside: type === TYPES.HOME
             }, tooltipContent) :
             null
     );

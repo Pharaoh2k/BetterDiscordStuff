@@ -1,7 +1,7 @@
 # BetterTypingIndicator
 A BetterDiscord plugin that enhances Discord's typing indicators with visual indicators in channel lists, server icons, folders, and DMs.
 
-![Version](https://img.shields.io/badge/version-2.9.12-blue.svg)
+![Version](https://img.shields.io/badge/version-2.9.13-blue.svg)
 ![Status](https://img.shields.io/badge/status-active-success.svg)
 ![Discord](https://img.shields.io/badge/discord-BetterDiscord-7289DA.svg)
 [![GitHub stars](https://img.shields.io/github/stars/Pharaoh2k/BetterDiscordStuff?style=social)](https://github.com/Pharaoh2k/BetterDiscordStuff)
@@ -16,7 +16,7 @@ BetterTypingIndicator revolutionizes how you see typing activity across Discord.
 
 ### Core Indicators
 - **📝 Channel Indicators**: See typing activity directly in the channel list
-- **🏠 Home/DM Indicators**: Visual feedback on the Home icon for DM typing
+- **🏠 Home/DM Indicators**: See who is typing in your DMs right on the Home icon, with their avatar, and their name on hover
 - **🏢 Server Indicators**: Know when someone's typing in any server
 - **📁 Folder Indicators**: Typing indicators on server folders
 - **🔢 User Count Badge**: Display number of typing users
